@@ -27,7 +27,7 @@ async function boot() {
   const loader = document.getElementById('loader')!;
   loader.querySelector('p')!.textContent = t('loading');
   const d = await loadAll();
-  initScience(d.climate);
+  initScience(d.climate, d.history);
   initStats(d.exposure);
   const grid = new FloodGrid(d.index, d.grid, d.retreat);
   if (import.meta.env.DEV) (window as any).__rt = { grid, get map() { return map; } };
@@ -133,5 +133,11 @@ function leavePhoto() {
 boot().catch((e) => {
   console.error(e);
   const l = document.getElementById('loader');
-  if (l) l.querySelector('p')!.textContent = 'Could not load the data: ' + (e?.message ?? e);
+  if (!l) return;
+  // A clear message instead of a spinner that never ends. Without WebGL the classic (Leaflet) version still works.
+  const noGL = /webgl/i.test(String(e?.message ?? e));
+  l.classList.remove('done'); l.classList.add('failed');
+  l.innerHTML = `<h2>${t(noGL ? 'err_webgl_t' : 'err_load_t')}</h2><p>${t(noGL ? 'err_webgl_b' : 'err_load_b')}</p>
+    <div class="btnrow">${noGL ? `<a class="btn primary" href="./classic/">${t('err_classic')}</a>` : ''}<button class="btn${noGL ? '' : ' primary'}" id="retry">${t('err_reload')}</button></div>`;
+  document.getElementById('retry')?.addEventListener('click', () => location.reload());
 });

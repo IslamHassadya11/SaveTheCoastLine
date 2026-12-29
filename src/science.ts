@@ -1,5 +1,5 @@
 // Climate science used by the app. Every constant cites where it comes from.
-import type { Climate } from './data';
+import type { Climate, History } from './data';
 
 export type ScenarioId = 'ssp119' | 'ssp126' | 'ssp245' | 'ssp370' | 'ssp585' | 'ssp585_low';
 
@@ -16,14 +16,46 @@ export const SCENARIOS: { id: ScenarioId; short: string; color: string; warm2100
 export const QUANTILES = ['5%', '17%', '50%', '83%', '95%'];
 export const GAUGE = '1797'; // Hadera, PSMSL
 
-let C: Climate;
-export function initScience(c: Climate) { C = c; }
+let C: Climate; let H: History;
+export function initScience(c: Climate, h: History) { C = c; H = h; }
+
+// ---------- The measured past (1850 -> today) ----------
+/** First year of the time slider: the start of the IPCC's pre-industrial baseline (1850-1900). */
+export const YEAR_MIN = 1850;
+export const YEAR_MAX = 2150;
+/** The year the app treats as "today" on charts and the slider. */
+export const NOW = new Date().getFullYear();
+/** Before this year the sea level comes from the measured global record, after it from the IPCC projections. */
+const JOIN = 2005;
+function series(ys: number[], vs: number[], year: number): number | null {
+  if (!ys.length || year < ys[0] || year > ys[ys.length - 1]) return null;
+  let i = 0; while (i < ys.length - 2 && ys[i + 1] < year) i++;
+  const f = (year - ys[i]) / (ys[i + 1] - ys[i]);
+  return vs[i] + (vs[i + 1] - vs[i]) * Math.max(0, Math.min(1, f));
+}
+/** Global CO2 (ppm) in a measured year, or null outside the record. */
+export function co2At(year: number) { return series(H.co2.years, H.co2.ppm, year); }
+/** Global warming (C vs 1850-1900) in a measured year, or null outside the record. */
+export function tempAt(year: number) { return series(H.temp.years, H.temp.c, year); }
+/** Global mean sea level (m vs 1995-2014) in a measured year; null before the tide-gauge record starts (1880). */
+export function seaAt(year: number) { return series(H.gmsl.years, H.gmsl.m, year); }
+export const SEA_RECORD_START = () => H.gmsl.years[0];
+export const lastMeasured = () => ({ co2: H.co2.years[H.co2.years.length - 1], temp: H.temp.years[H.temp.years.length - 1], sea: H.gmsl.years[H.gmsl.years.length - 1] });
+export const preindustrialCO2 = () => H.co2.pre1750;
+export function history() { return H; }
+/** Sea level the map shows for a past year: the global record, held at its first value before 1880. */
+function pastSea(year: number): number {
+  return seaAt(Math.max(SEA_RECORD_START(), year)) ?? 0;
+}
+/** True when the chosen year is in the measured past rather than a projection. */
+export const isPast = (year: number) => year < JOIN;
 
 function interpYears(series: number[], year: number): number {
   const ys = C.projections.years;
+  if (year < JOIN) return pastSea(year);
   if (year <= ys[0]) {
-    // before 2020: linear back to 0 at the 2005 baseline midpoint
-    const t = (year - 2005) / (ys[0] - 2005);
+    // 2005-2020: linear from 0 at the 2005 baseline midpoint to the first projected value
+    const t = (year - JOIN) / (ys[0] - JOIN);
     return Math.max(0, series[0] * t);
   }
   for (let i = 0; i < ys.length - 1; i++) {

@@ -80,6 +80,30 @@ const EN = {
   photo_error: 'Could not load Google 3D tiles - check the key and that Map Tiles API is enabled.',
   photo_datum: 'Water height fine-tune',
   // story
+  // time travel: the measured past and the warming control
+  today: 'today', driver_warming: 'Warming °C',
+  warm_label: 'Global warming above the pre-industrial level (1850–1900)',
+  warm_now: 'So far ({y}): {v}', warm_per: '≈ {n} cm more sea by 2100 for each extra degree',
+  era_measured: 'Measured', era_projected: 'Projection', era_warming: 'Warming', era_now: 'Now ({y})', era_path: 'This path leads to',
+  era_nosea: 'No global sea-level record before {y}',
+  vs_base_past: 'compared with 1995–2014 · global average, measured',
+  hist_title: 'Since the industrial era: 1850 to today',
+  hist_intro: 'Three measured records tell one story: CO₂ rises, the planet warms, the sea follows. The vertical line is the year on the slider.',
+  hist_card_co2: 'ppm of CO₂, {p}% more than in 1850', hist_card_temp: 'warming in {y}, compared with 1850–1900', hist_card_sea: 'global sea level since {y}',
+  hist_co2: 'CO₂ in the air (ppm)', hist_temp: 'Global temperature', hist_sea: 'Global sea level',
+  hist_co2_note: 'Global average. The dashed line is {v} ppm, the level in 1750, before industry. Source: IPCC AR6 (Annex III), then NOAA Mauna Loa.',
+  hist_temp_note: 'Compared with 1850–1900, the IPCC’s pre-industrial baseline. Dashed line: the 1.5 °C Paris limit. Source: IPCC AR6, then NOAA.',
+  hist_sea_note: 'Global average, compared with 1995–2014. Tide gauges from {y} (Church & White 2011), then satellites (NOAA), as published by the US EPA. Before 1995 the map uses this global record, because Hadera has no earlier measurements.',
+  btn_watch: 'Watch 300 years', btn_story: 'Guided story', btn_explore: 'Explore the map',
+  welcome_lead: 'What will the rising sea do to Israel’s coast, and how much of that is still up to us?',
+  w1_t: 'Travel in time', w1_b: 'Drag the year from 1850 to 2150. CO₂, warming and the sea move together.',
+  w2_t: 'Choose a future', w2_b: 'Pick an emissions path or a level of warming. The map shows the land, buildings and roads the sea reaches.',
+  w3_t: 'See what we can change', w3_b: 'Put two futures side by side, then test your own choices in the calculator.',
+  welcome_note: 'Built on IPCC projections and real elevation data. An illustration for learning, not a tool for planning a property.',
+  welcome_again: 'Show the intro again',
+  s0_t: '1880: the starting line', s0_b: 'Coal is powering the first factories. CO₂ is at about 290 ppm and the global sea is about 20 cm lower than in our own time. From here on, everything is measured.',
+  err_webgl_t: 'This device cannot draw the 3D map', err_webgl_b: 'The map needs WebGL, which this browser or computer does not support. Try an up-to-date Chrome, Edge, Firefox or Safari, or open the classic version, which works everywhere.',
+  err_load_t: 'The coast did not load', err_load_b: 'Check the internet connection and try again.', err_classic: 'Open the classic version', err_reload: 'Try again',
   story_next: 'Next', story_prev: 'Back', story_exit: 'Exit',
   s1_t: 'One coast, 190 km', s1_b: 'From the chalk cliffs of Rosh HaNikra to the dunes of Zikim, most Israelis live within a short drive of this sea.',
   s2_t: 'It is already rising', s2_b: 'The Hadera tide gauge has measured about 4 mm a year since 1995 - roughly 12 cm in 30 years.',
@@ -187,6 +211,29 @@ const HE: Partial<Record<Key, string>> = {
   photo_key: 'מפתח Google Maps API', photo_go: 'הפעלה', photo_help: 'איך משיגים מפתח', photo_loading: 'טוען תלת־ממד פוטו־ריאליסטי…',
   photo_error: 'לא ניתן לטעון את אריחי התלת־ממד של Google - בדקו את המפתח ושה־Map Tiles API פעיל.',
   photo_datum: 'כיוון עדין של גובה המים',
+  today: 'היום', driver_warming: 'התחממות ‎°C',
+  warm_label: 'התחממות עולמית מעל הרמה הטרום־תעשייתית (1850–1900)',
+  warm_now: 'עד כה ({y}): {v}', warm_per: '≈ {n} ס״מ נוספים של ים עד 2100 לכל מעלה נוספת',
+  era_measured: 'נמדד', era_projected: 'תחזית', era_warming: 'התחממות', era_now: 'כיום ({y})', era_path: 'המסלול הזה מוביל ל־',
+  era_nosea: 'אין רישום עולמי של מפלס הים לפני {y}',
+  vs_base_past: 'בהשוואה ל־1995–2014 · ממוצע עולמי, נמדד',
+  hist_title: 'מאז העידן התעשייתי: מ־1850 ועד היום',
+  hist_intro: 'שלוש סדרות מדידה מספרות סיפור אחד: ה־CO₂ עולה, כדור הארץ מתחמם, והים עולה בעקבותיו. הקו האנכי מסמן את השנה שבסרגל.',
+  hist_card_co2: 'חלקים למיליון של CO₂, {p}% יותר מב־1850', hist_card_temp: 'התחממות ב־{y}, בהשוואה ל־1850–1900', hist_card_sea: 'מפלס הים העולמי מאז {y}',
+  hist_co2: 'CO₂ באוויר (חלקים למיליון)', hist_temp: 'הטמפרטורה העולמית', hist_sea: 'מפלס הים העולמי',
+  hist_co2_note: 'ממוצע עולמי. הקו המקווקו הוא {v} חלקים למיליון, הרמה ב־1750, לפני התיעוש. מקור: IPCC AR6 (נספח III), ואחריו NOAA מאונה לואה.',
+  hist_temp_note: 'בהשוואה ל־1850–1900, קו הבסיס הטרום־תעשייתי של ה־IPCC. הקו המקווקו: גבול 1.5° של הסכם פריז. מקור: IPCC AR6, ואחריו NOAA.',
+  hist_sea_note: 'ממוצע עולמי, בהשוואה ל־1995–2014. מדי גאות מ־{y} (Church & White 2011), ואחריהם לוויינים (NOAA), כפי שפרסמה ה־EPA האמריקאית. לפני 1995 המפה משתמשת ברישום העולמי הזה, כי בחדרה אין מדידות מוקדמות יותר.',
+  btn_watch: 'צפו ב־300 שנה', btn_story: 'סיפור מודרך', btn_explore: 'לחקור את המפה',
+  welcome_lead: 'מה יעשה הים העולה לחוף של ישראל, וכמה מזה עדיין תלוי בנו?',
+  w1_t: 'מסע בזמן', w1_b: 'גררו את השנה מ־1850 עד 2150. ה־CO₂, ההתחממות והים זזים יחד.',
+  w2_t: 'בחרו עתיד', w2_b: 'בחרו מסלול פליטות או רמת התחממות. המפה מראה את השטח, המבנים והכבישים שהים מגיע אליהם.',
+  w3_t: 'ראו מה אפשר לשנות', w3_b: 'השוו שני עתידים זה לצד זה, ואז בדקו את הבחירות שלכם במחשבון.',
+  welcome_note: 'מבוסס על תחזיות ה־IPCC ועל נתוני גובה אמיתיים. המחשה ללמידה, לא כלי לתכנון נכס.',
+  welcome_again: 'להציג שוב את הפתיחה',
+  s0_t: '1880: קו הזינוק', s0_b: 'הפחם מניע את המפעלים הראשונים. ה־CO₂ עומד על כ־290 חלקים למיליון, והים העולמי נמוך בכ־20 ס״מ מאשר בימינו. מכאן והלאה הכול נמדד.',
+  err_webgl_t: 'המכשיר הזה לא יכול להציג את מפת התלת־ממד', err_webgl_b: 'המפה צריכה WebGL, שהדפדפן או המחשב הזה לא תומכים בו. נסו גרסה עדכנית של Chrome, Edge, Firefox או Safari, או פתחו את הגרסה הקלאסית, שעובדת בכל מקום.',
+  err_load_t: 'החוף לא נטען', err_load_b: 'בדקו את החיבור לאינטרנט ונסו שוב.', err_classic: 'לפתוח את הגרסה הקלאסית', err_reload: 'לנסות שוב',
   story_next: 'הבא', story_prev: 'הקודם', story_exit: 'יציאה',
   s1_t: 'חוף אחד, 190 ק״מ', s1_b: 'מצוקי הגיר של ראש הנקרה ועד דיונות זיקים - רוב הישראלים גרים במרחק נסיעה קצרה מהים הזה.',
   s2_t: 'הים כבר עולה', s2_b: 'מד הגאות בחדרה מדד עלייה של כ־4 מ״מ בשנה מאז 1995 - כ־12 ס״מ ב־30 שנה.',
@@ -241,10 +288,17 @@ export type { Key };
 export function fmt(n: number, digits = 0): string {
   return new Intl.NumberFormat(state.lang === 'he' ? 'he-IL' : 'en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(n);
 }
+/** Keeps a number with its sign and Latin unit in left-to-right order inside right-to-left text ("+2.7", not "2.7+"). */
+export function ltr(s: string): string { return state.lang === 'he' ? `\u2066${s}\u2069` : s; }
 /** Signed metres, e.g. "+0.57 m" / "+0.57 מ׳" */
 export function meters(m: number, digits = 2): string {
   const u = state.lang === 'he' ? ' מ׳' : ' m';
-  return (m >= 0 ? '+' : '−') + fmt(Math.abs(m), digits) + u;
+  return ltr((m >= 0 ? '+' : '−') + fmt(Math.abs(m), digits)) + u;
+}
+/** Signed degrees of warming, e.g. "+2.7 °C" */
+export function deg(c: number, digits = 1): string {
+  const r = Number(c.toFixed(digits));
+  return ltr(`${r >= 0 ? '+' : '−'}${fmt(Math.abs(r), digits)} °C`);
 }
 export function siteName(s: { en: string; he: string }) { return state.lang === 'he' ? s.he : s.en; }
 export function siteTag(s: { tag_en: string; tag_he: string }) { return state.lang === 'he' ? s.tag_he : s.tag_en; }

@@ -12,6 +12,12 @@ export interface Climate {
   tide_gauge: { source: string; data: Record<string, { name: string; years: number[]; m: number[]; trend_mm_yr: number }> };
   co2: { source: string; annual: Record<string, number>; latest: { year: number; month: number; ppm: number } };
 }
+export interface History {
+  start: number;
+  co2: { source: string; pre1750: number; years: number[]; ppm: number[] };
+  temp: { source: string; baseline: string; years: number[]; c: number[] };
+  gmsl: { source: string; baseline: string; years: number[]; m: number[] };
+}
 export interface Retreat { note: string; points: { name: string; lat: number; slope_pct: number; m_per_m: number }[] }
 export interface Exposure {
   bin_m: number;
@@ -35,7 +41,7 @@ async function gunzip(name: string): Promise<Uint8Array> {
 }
 
 export async function loadAll() {
-  const [sites, index, climate, exposure, grid, retreat, coastline] = await Promise.all([
+  const [sites, index, climate, exposure, grid, retreat, coastline, history] = await Promise.all([
     json<Site[]>('sites.json'),
     json<FloodIndex>('flood/index.json'),
     json<Climate>('climate.json'),
@@ -43,6 +49,7 @@ export async function loadAll() {
     gunzip('flood/grid.bin.gz'),
     json<Retreat>('retreat.json'),
     json<GeoJSON.FeatureCollection>('coastline.json'),
+    json<History>('history.json'),
   ]);
-  return { sites, index, climate, exposure, grid, retreat, coastline };
+  return { sites, index, climate, exposure, grid, retreat, coastline, history };
 }

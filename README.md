@@ -11,8 +11,12 @@ elevation data and real buildings, and see what our own choices change.
 - **2D map, 3D city and photoreal 3D.** The 3D view uses terrain and OpenStreetMap buildings;
   buildings the sea reaches turn red, with water drawn up to the waterline.
   Photoreal mode floods Google's textured 3D cities (needs your own free Google Maps API key).
-- **Three ways to set the sea level**
-  - *IPCC scenario*: SSP1-1.9 to SSP5-8.5, plus the low-confidence ice-sheet collapse tail, any year 2020-2150, with uncertainty range.
+- **Time travel from 1850 to 2150.** The year slider starts at 1850, the IPCC's pre-industrial baseline. Past years show what was
+  measured (CO₂, global warming, global sea level); from today on the map shows the projection for the future you choose.
+  *Watch 300 years* plays the whole run. The Data tab has the three records since 1850 side by side.
+- **Four ways to set the sea level**
+  - *IPCC scenario*: SSP1-1.9 to SSP5-8.5, plus the low-confidence ice-sheet collapse tail, any year up to 2150, with uncertainty range.
+  - *Warming °C*: pick a level of global warming (1.5-5 °C above 1850-1900) and see the sea it brings.
   - *CO₂ budget*: how much CO₂ the world still emits → peak warming → sea level in 2100 and over ~2,000 years.
   - *Set it yourself*: 0-20 m.
 - **Two ways to draw the sea**: *Real elevation* (only land below the water level floods) and *Illustration*, which also pushes the
@@ -34,7 +38,8 @@ elevation data and real buildings, and see what our own choices change.
 - **Click anywhere** to get ground height, the sea level that reaches it and the first year it floods per scenario. **Search an address** ("is my home safe?").
 - **What can we do?** calculator: commuting, flights, food and home electricity for me / our seminar / the university / Israel / the world → tonnes CO₂, Arctic sea ice kept, seawater kept out of the ocean, Israeli coast kept dry.
 - **Data panel**: Hadera tide gauge (measured since 1995) joined to IPCC projections; Mauna Loa CO₂.
-- **Present mode**: an 8-step story for the seminar (arrow keys to move).
+- **Present mode**: a 9-step story for the seminar, starting in 1880 (arrow keys to move).
+- **Welcome screen** on the first visit, with three ways in: watch 300 years, the guided story, or explore the map.
 - **Classic lab** (`/classic/`): the original Rising Tides page - animated Leaflet flood map, 3D coastal twin, action lab and seminar sites - kept as it was, with an "Open the new app" button in its header.
 - **English / עברית** with right-to-left layout. Shareable links (the URL keeps the view).
 
@@ -68,6 +73,9 @@ against Google's model, use the *Water height fine-tune* slider.
 | Sea level projections | IPCC AR6 regional projections at the Hadera tide gauge, incl. land motion (Garner et al. 2021, doi:10.5281/zenodo.6382554) |
 | Measured sea level | PSMSL annual means, Hadera (station 1797) |
 | CO₂ | NOAA GML, Mauna Loa |
+| CO₂ since 1850 | IPCC AR6 WG1 Annex III global mean (1750, 1850-2019), then Mauna Loa |
+| Global temperature since 1850 | IPCC AR6 WG1 assessed global surface temperature vs 1850-1900 (to 2020), then NOAA shifted to the same baseline |
+| Global sea level since 1880 | Church & White 2011 tide-gauge reconstruction (to 2013) and NOAA satellite altimetry, as published by the US EPA; shown vs 1995-2014 |
 | Emissions → warming | IPCC AR6 WG1 remaining carbon budgets (SPM Table SPM.2); TCRE 0.45 °C / 1000 GtCO₂ |
 | 2,000-year commitment | IPCC AR6 WG1 SPM B.5.4 (2-3 m at 1.5 °C, 2-6 m at 2 °C, 19-22 m at 5 °C; in-between values interpolated) |
 | Buildings & roads | © OpenStreetMap contributors via OpenFreeMap / OpenMapTiles |
@@ -76,6 +84,16 @@ against Google's model, use the *Water height fine-tune* slider.
 **Limits:** this is a "bathtub" model - no erosion, sea walls, drainage or future construction.
 Elevation errors of about ±1 m matter most below +1 m, and storm levels are illustrative.
 Good for exploring and discussing; not for planning a specific property.
+
+**The past on the map:** Hadera has no measurements before the 1990s, so for years before 2005 the map uses the global
+sea-level record (held at its 1880 value for 1850-1879, when no global record exists). `scripts/build_history.py` builds
+`public/data/history.json` from the sources above.
+
+### Going back to an earlier version
+
+The branch `backup/before-demo-day-2026-12-30` holds the site exactly as it was before the December 2026 update.
+To restore it: `git checkout main && git reset --hard origin/backup/before-demo-day-2026-12-30 && git push --force origin main`
+(or open a pull request from that branch on GitHub).
 
 ### Rebuilding the data
 

@@ -1,10 +1,11 @@
 // All on-screen UI: top bar, place bar, control dock, side drawer panels, popup text, search, story mode.
-import { state, set, subscribe, level, baseLevel, surgeM, compareLevels, type Panel, type State } from './state';
-import { t, fmt, meters, siteName, siteTag, big, type Key } from './i18n';
+import { state, set, subscribe, level, baseLevel, surgeM, compareLevels, cameWithLink, type Panel, type State } from './state';
+import { t, fmt, meters, deg, ltr, siteName, siteTag, big, type Key } from './i18n';
 import { icon } from './icons';
 import {
   SCENARIOS, SURGES, QUANTILES, slrScenario, slrWarming, warmingFromBudget, budgetForWarming, commitment2000y,
   ANNUAL_EMISSIONS, actionTonnes, consequences, type ActionInput, type Transit, type ScenarioId,
+  YEAR_MIN, YEAR_MAX, NOW, co2At, tempAt, seaAt, isPast, SEA_RECORD_START, lastMeasured, history, preindustrialCO2,
 } from './science';
 import { reached, landPerMetre } from './stats';
 import { lineChart } from './charts';
@@ -37,6 +38,7 @@ export function initUI(s: Site[], c: Climate, g: FloodGrid, hooks: { onPhoto: ()
   M.onPointInfo((ll, which) => pointInfo(ll.lng, ll.lat, which));
   initSwipe();
   onFlightChange(() => renderPlacebar());
+  if (!cameWithLink && !seenWelcome()) setTimeout(openWelcome, 500);
 }
 let photoHooks: { onPhoto: () => void; onLeavePhoto: () => void };
 
@@ -55,6 +57,7 @@ function onChange(s: State, ch: Set<keyof State>) {
     renderAll(); M.applyLanguage(); relabelHotspots(); relabelDataCentres(); relabelPois(); return;
   }
   if (ch.has('driver') || ch.has('longTerm') || ch.has('scenario') || ch.has('q') || ch.has('surge') || ch.has('compare') || ch.has('style')) renderDock();
+  if (ch.has('driver') || ch.has('longTerm') || ch.has('compare')) stopPlay();
   if (ch.has('compare')) { M.setCompare(state.compare, $('#map2')); $('#swipe').hidden = !state.compare; }
   if (ch.has('view')) {
     renderTop();
@@ -66,7 +69,7 @@ function onChange(s: State, ch: Set<keyof State>) {
   }
   if (ch.has('site')) { renderPlacebar(); M.highlightMarker(); M.flyToSite(site()); }
   if (ch.has('panel')) renderDrawer();
-  else if (state.panel && [...ch].some((k) => ['scenario', 'year', 'budget', 'driver', 'q', 'manual', 'surge', 'longTerm', 'compare', 'site', 'style'].includes(k))) refreshDrawer();
+  else if (state.panel && [...ch].some((k) => ['scenario', 'year', 'budget', 'warm', 'driver', 'q', 'manual', 'surge', 'longTerm', 'compare', 'site', 'style'].includes(k))) refreshDrawer();
   if (ch.has('basemap')) M.applyBasemap();
   if (ch.has('buildings')) M.setBuildingsVisible(state.buildings);
   if (ch.has('compare') || ch.has('style') || ch.has('basemap')) renderLegend();
@@ -122,15 +125,27 @@ function renderDock() {
     ? `<div class="time long"><span class="long-label">${t('in_2000y')}</span></div>`
     : `<div class="time">
         <button class="play" data-act="play" aria-label="${t('play')}">${icon(playing ? 'pause' : 'play', 16)}</button>
-        <input type="range" id="year" min="2020" max="2150" step="1" value="${state.year}" aria-label="${t('year')}">
+        <div class="yr-wrap">
+          <input type="range" id="year" min="${YEAR_MIN}" max="${YEAR_MAX}" step="1" value="${state.year}" aria-label="${t('year')}">
+          <div class="yr-ticks">${[1850, 1900, 1950, NOW, 2050, 2100, 2150].map((y, i) => `<button type="button" tabindex="-1" class="${y === NOW ? 'now' : i % 2 ? 'minor' : ''}" data-year="${y}" style="--x:${((y - YEAR_MIN) / (YEAR_MAX - YEAR_MIN)) * 100}%">${y === NOW ? t('today') : y}</button>`).join('')}</div>
+        </div>
         <output id="yearv">${state.year}</output>
-      </div>`;
+      </div>
+      <div class="era" id="era"></div>`;
   let body = '';
   if (d === 'scenario') {
     body = `<div class="chips scen">${SCENARIOS.map((s) => `
       <button class="chip ${state.scenario === s.id ? 'on' : ''}" data-scen="${s.id}" title="${s.id === 'ssp585_low' ? t('ssp585_low_note') : ''}">
         <i style="background:${s.color}"></i><b>${s.short}</b><span>${t(s.id as Key)}</span></button>`).join('')}</div>
 `;
+  } else if (d === 'warming') {
+    const marks: [number, Key][] = [[1.5, 'mark_15'], [2, 'mark_2'], [2.7, 'mark_now'], [4.4, 'mark_fossil']];
+    body = `<div class="budget">
+        <div class="row between"><label for="warm">${t('warm_label')}</label><output id="warmv"></output></div>
+        <input type="range" id="warm" min="1.5" max="5" step="0.1" value="${state.warm}" class="heat">
+        <div class="marks">${marks.map(([v, k]) => `<button data-warm="${v}" class="${v === 1.5 ? 'edge' : ''}" style="--x:${((v - 1.5) / 3.5) * 100}%">${t(k)}</button>`).join('')}</div>
+        <div class="row between sub"><span id="warmnow"></span><span id="warmper"></span></div>
+      </div>`;
   } else if (d === 'budget') {
     const marks = [{ k: 'mark_15', v: budgetForWarming(1.5) }, { k: 'mark_2', v: budgetForWarming(2) }, { k: 'mark_now', v: budgetForWarming(2.7) }, { k: 'mark_fossil', v: budgetForWarming(4.4) }];
     body = `<div class="budget">
@@ -159,7 +174,7 @@ function renderDock() {
     <div class="dock-body">
       ${yearRow}
       <div class="row-split">
-        <div class="drivers seg">${(['scenario', 'budget', 'manual'] as const).map((k) => `<button data-driver="${k}" class="${d === k ? 'on' : ''}">${t(('driver_' + k) as Key)}</button>`).join('')}</div>
+        <div class="drivers seg">${(['scenario', 'warming', 'budget', 'manual'] as const).map((k) => `<button data-driver="${k}" class="${d === k ? 'on' : ''}">${t(('driver_' + k) as Key)}</button>`).join('')}</div>
         <div class="seg small style-seg" title="${t('style_note')}">${(['real', 'illus', 'classic'] as const).map((k) => `<button data-style="${k}" class="${state.style === k ? 'on' : ''}">${t(('style_' + k) as Key)}</button>`).join('')}</div>
         ${d !== 'manual' ? `<button class="cmp-btn ${state.compare ? 'on' : ''}" data-act="compare">${icon('swap', 16)}<span>${t('compare')}</span></button>` : ''}
       </div>
@@ -215,13 +230,18 @@ function updateLive() {
   const L = level(), base = baseLevel(), sg = surgeM();
   const cmp = state.compare ? compareLevels() : null;
   const lv = $('#lvl'); if (!lv) return;
-  lv.textContent = meters(L);
-  const sub = [t('vs_base')];
+  const past = pastYear();
+  lv.textContent = (past && state.year < SEA_RECORD_START() ? '≈ ' : '') + meters(L);
+  const sub = [t(past ? 'vs_base_past' : 'vs_base')];
   if (sg) sub.push(t('incl_storm', { m: meters(sg, 2) }));
-  if (state.driver === 'scenario' && !state.longTerm && !cmp) sub.unshift(`${SCENARIOS.find((s) => s.id === state.scenario)!.short} · ${state.year}`);
+  if (past) sub.unshift(String(state.year));
+  else if (state.driver === 'scenario' && !state.longTerm && !cmp) sub.unshift(`${SCENARIOS.find((s) => s.id === state.scenario)!.short} · ${state.year}`);
+  else if (state.driver === 'warming' && !state.longTerm && !cmp) sub.unshift(`${deg(state.warm)} · ${state.year}`);
   if (state.longTerm) sub.unshift(t('in_2000y'));
   $('#lvlsub').textContent = sub.join(' · ');
   void base;
+  const era = $('#era'); if (era) era.innerHTML = eraHtml();
+  document.querySelectorAll<HTMLElement>('.yr-ticks button').forEach((b) => b.classList.toggle('on', Number(b.dataset.year) === state.year));
   const il = state.style !== 'real';
   const km2 = state.lang === 'he' ? 'קמ״ר' : 'km²', km = state.lang === 'he' ? 'ק״מ' : 'km';
   const amounts = (l: number) => ({ land: reached('__all', 'land_m2', l, il) / 1e6, bld: reached('__all', 'buildings', l, il), road: reached('__all', 'road_m', l, il) / 1000 });
@@ -248,9 +268,16 @@ function updateLive() {
   if (state.driver === 'budget') {
     const w = warmingFromBudget(state.budget);
     $('#budgetv').textContent = `${fmt(state.budget)} GtCO₂`;
-    $('#budgetwarm').innerHTML = `${t('budget_warm')}: <b>+${fmt(w, 1)} °C</b>`;
+    $('#budgetwarm').innerHTML = `${t('budget_warm')}: <b>${deg(w)}</b>`;
     $('#budgetyears').textContent = t('budget_years', { n: fmt(state.budget / ANNUAL_EMISSIONS), r: fmt(ANNUAL_EMISSIONS, 0) });
     const b = $<HTMLInputElement>('#budget'); if (b && Number(b.value) !== state.budget) b.value = String(state.budget);
+  }
+  if (state.driver === 'warming') {
+    $('#warmv').textContent = deg(state.warm);
+    const last = lastMeasured().temp;
+    $('#warmnow').textContent = t('warm_now', { v: deg(tempAt(last) ?? 0), y: last });
+    $('#warmper').textContent = t('warm_per', { n: fmt(((slrWarming(5, 2100) - slrWarming(1.5, 2100)) / 3.5) * 100) });
+    const b = $<HTMLInputElement>('#warm'); if (b && Number(b.value) !== state.warm) b.value = String(state.warm);
   }
   if (state.driver === 'manual') {
     $('#manualv').textContent = meters(state.manual);
@@ -260,14 +287,37 @@ function updateLive() {
 
 // ---------------- play ----------------
 let playing = false, playTimer = 0;
+function stopPlay() { if (playing) togglePlay(); }
+/** The chosen year lies in the measured past (no projection involved). */
+function pastYear() { return state.driver !== 'manual' && !state.longTerm && !state.compare && isPast(state.year); }
+/** Warming the chosen future leads to (C above 1850-1900). */
+function pathWarming() {
+  return state.driver === 'warming' ? state.warm : state.driver === 'budget' ? warmingFromBudget(state.budget) : SCENARIOS.find((s) => s.id === state.scenario)!.warm2100;
+}
+/** The strip under the year slider: what was measured in a past year, or where the chosen future leads. */
+function eraHtml(): string {
+  if (state.longTerm || state.driver === 'manual') return '';
+  const y = state.year, last = lastMeasured();
+  const chip = (k: string, v: string, cls = '') => `<span class="era-chip ${cls}"><small>${k}</small><b>${v}</b></span>`;
+  if (y <= last.temp) {
+    const c = co2At(y), w = tempAt(y);
+    return `<span class="era-tag past">${t('era_measured')}</span>` +
+      (c != null ? chip('CO₂', ltr(`${fmt(c)} ppm`)) : '') +
+      (w != null ? chip(t('era_warming'), deg(w), w >= 0.5 ? 'warm' : '') : '') +
+      (seaAt(y) == null ? `<span class="era-note">${t('era_nosea', { y: SEA_RECORD_START() })}</span>` : '');
+  }
+  return `<span class="era-tag future">${t('era_projected')}</span>` +
+    chip(t('era_now', { y: last.temp }), `${ltr(`${fmt(co2At(last.co2) ?? 0)} ppm`)} · ${deg(tempAt(last.temp) ?? 0)}`) +
+    chip(t('era_path'), deg(pathWarming()), 'warm');
+}
 function togglePlay() {
   playing = !playing;
   if (playing) {
-    if (state.year >= 2150) set({ year: 2020 });
+    if (state.year >= YEAR_MAX) set({ year: YEAR_MIN });
     let last = performance.now();
     const step = (ts: number) => {
       if (!playing) return;
-      if (ts - last > 70) { last = ts; if (state.year >= 2150) { togglePlay(); return; } set({ year: state.year + 1 }); }
+      if (ts - last > 45) { last = ts; if (state.year >= YEAR_MAX) { togglePlay(); return; } set({ year: state.year + 1 }); }
       playTimer = requestAnimationFrame(step);
     };
     playTimer = requestAnimationFrame(step);
@@ -355,7 +405,7 @@ function renderPlace(body: HTMLElement) {
 
 // ----- emissions panel -----
 function renderEmissions(body: HTMLElement, full: boolean) {
-  const gt = state.driver === 'budget' ? state.budget : budgetForWarming(SCENARIOS.find((s) => s.id === state.scenario)!.warm2100);
+  const gt = state.driver === 'budget' ? state.budget : budgetForWarming(pathWarming());
   const w = warmingFromBudget(gt);
   const s2100 = slrWarming(w, 2100, 2), lo = slrWarming(w, 2100, 1), hi = slrWarming(w, 2100, 3);
   const lt = commitment2000y(w);
@@ -367,23 +417,24 @@ function renderEmissions(body: HTMLElement, full: boolean) {
         <input type="range" id="budget2" min="0" max="6500" step="10" value="${Math.round(gt)}" class="eco" aria-label="${t('budget_label')}">
       </div>
       <div class="chain" id="chain"></div>
-      <div class="callout"><b>${t('em_budget_left')}: ≈ ${fmt(left)} GtCO₂</b><br>${t('em_budget_gone', { n: fmt(left / ANNUAL_EMISSIONS) })}</div>
+      <div class="callout"><b>${t('em_budget_left')}: ${ltr(`≈ ${fmt(left)} GtCO₂`)}</b><br>${t('em_budget_gone', { n: fmt(left / ANNUAL_EMISSIONS) })}</div>
       <h3>${t('em_chart')}</h3><div id="emchart"></div>
       <p class="muted small">${t('em_long_note')}</p>`;
     const pts: [number, number][] = [], band: [number, number, number][] = [];
     for (let x = 1.5; x <= 5.001; x += 0.05) { pts.push([x, slrWarming(x, 2100, 2)]); band.push([x, slrWarming(x, 2100, 1), slrWarming(x, 2100, 3)]); }
     lineChart($('#emchart'), {
       series: [{ label: t('median'), color: '#3987e5', points: pts, band, endLabel: true }],
-      x: [1.5, 5], y: [0, 1.2], xTicks: [1.5, 2, 3, 4, 5], yTicks: [0, 0.4, 0.8, 1.2],
+      x: [1.5, 5], y: [0, 1.2], xTicks: [2, 3, 4, 5], yTicks: [0, 0.4, 0.8, 1.2],
       xFmt: (v) => `${fmt(v, v % 1 ? 1 : 0)} °C`, yFmt: (v) => `${fmt(v, 1)} m`,
       vline: { x: Math.max(1.5, Math.min(5, w)), label: `+${fmt(w, 1)} °C` },
+      // (chart text is always left-to-right)
       tip: (x) => `<b>+${fmt(x, 1)} °C</b><br>${t('median')}: ${meters(slrWarming(x, 2100, 2))}<br>${t('likely')}: ${meters(slrWarming(x, 2100, 1))} – ${meters(slrWarming(x, 2100, 3))}`,
     });
   }
   $('#chain').innerHTML = `
-    <div class="link"><span class="k">${t('em_step1')}</span><span class="val">${fmt(gt)} GtCO₂</span></div>
+    <div class="link"><span class="k">${t('em_step1')}</span><span class="val">${ltr(`${fmt(Math.max(0, gt))} GtCO₂`)}</span></div>
     <div class="arrow">↓</div>
-    <div class="link"><span class="k">${t('em_step2')}</span><span class="val warm">+${fmt(w, 1)} °C</span></div>
+    <div class="link"><span class="k">${t('em_step2')}</span><span class="val warm">${deg(w)}</span></div>
     <div class="arrow">↓</div>
     <div class="link"><span class="k">${t('em_step3')}</span><span class="val">${meters(s2100)} <small>(${meters(lo)} – ${meters(hi)})</small></span></div>
     <div class="arrow">↓</div>
@@ -448,8 +499,23 @@ function updateAct() {
 function renderData(body: HTMLElement) {
   const g = climate.tide_gauge.data['1797'];
   const co2 = climate.co2;
+  const hs = history();
+  const hy = [hs.start, Math.max(lastMeasured().co2, lastMeasured().temp)] as [number, number];
+  const seaFirst = hs.gmsl.m[0], seaLast = hs.gmsl.m[hs.gmsl.m.length - 1];
+  const co2First = hs.co2.ppm[0], co2Last = hs.co2.ppm[hs.co2.ppm.length - 1];
   body.innerHTML = `
     <h2>${t('tab_data')}</h2>
+    <h3>${t('hist_title')}</h3>
+    <p class="muted small">${t('hist_intro')}</p>
+    <div class="cards3 hist-cards">
+      <div class="card"><div class="v">${ltr(`${fmt(co2First)} → ${fmt(co2Last)}`)}</div><div class="l">${t('hist_card_co2', { p: fmt((co2Last / co2First - 1) * 100) })}</div></div>
+      <div class="card"><div class="v warm">${deg(tempAt(lastMeasured().temp) ?? 0)}</div><div class="l">${t('hist_card_temp', { y: lastMeasured().temp })}</div></div>
+      <div class="card"><div class="v sea">${ltr(`+${fmt((seaLast - seaFirst) * 100)} cm`)}</div><div class="l">${t('hist_card_sea', { y: SEA_RECORD_START() })}</div></div>
+    </div>
+    <h4 class="hist-h">${t('hist_co2')}</h4><div id="hco2"></div><p class="muted small">${t('hist_co2_note', { v: fmt(preindustrialCO2()) })}</p>
+    <h4 class="hist-h">${t('hist_temp')}</h4><div id="htemp"></div><p class="muted small">${t('hist_temp_note')}</p>
+    <h4 class="hist-h">${t('hist_sea')}</h4><div id="hsea"></div><p class="muted small">${t('hist_sea_note', { y: SEA_RECORD_START() })}</p>
+    <button class="btn" data-act="watch">${icon('play', 16)} ${t('btn_watch')}</button>
     <h3>${t('data_gauge')}</h3>
     <div id="gchart"></div>
     <p class="muted small">${t('data_trend', { r: fmt(g.trend_mm_yr, 1) })}</p>
@@ -458,6 +524,27 @@ function renderData(body: HTMLElement) {
     <p class="muted small">${t('data_latest', { ppm: fmt(co2.latest.ppm, 1), m: co2.latest.month, y: co2.latest.year })}</p>
     <h3>${t('reports')}</h3><ul class="sources">${REPORTS.map((r) => `<li><a href="${r.u}" target="_blank" rel="noopener">${esc(r.t)} ↗</a></li>`).join('')}</ul>
     <h3>${t('data_sources')}</h3><ul class="sources">${t('sources_list')}</ul>`;
+  const mark = !state.longTerm && state.driver !== 'manual' && state.year >= hy[0] && state.year <= hy[1] ? { x: state.year, label: String(state.year) } : undefined;
+  const xT = [1850, 1900, 1950, 2000];
+  const at = (ys: number[], vs: number[], x: number) => { const i = ys.indexOf(Math.round(x)); return i < 0 ? null : vs[i]; };
+  lineChart($('#hco2'), {
+    series: [{ label: 'CO₂', color: '#d95926', points: hs.co2.years.map((y, i) => [y, hs.co2.ppm[i]] as [number, number]), area: true, endLabel: false }],
+    x: hy, y: [260, 440], xTicks: xT, yTicks: [260, 320, 380, 440], height: 150, xFmt: String, yFmt: (v) => `${v}`,
+    hline: { y: preindustrialCO2(), label: '' }, vline: mark,
+    tip: (x) => { const v = at(hs.co2.years, hs.co2.ppm, x); return `<b>${Math.round(x)}</b>` + (v != null ? `<br>${fmt(v, 1)} ppm` : ''); },
+  });
+  lineChart($('#htemp'), {
+    series: [{ label: '°C', color: '#f59e0b', points: hs.temp.years.map((y, i) => [y, hs.temp.c[i]] as [number, number]), endLabel: false }],
+    x: hy, y: [-0.5, 2], xTicks: xT, yTicks: [-0.5, 0, 0.5, 1, 1.5, 2], height: 150, xFmt: String, yFmt: (v) => `${v > 0 ? '+' : ''}${fmt(v, 1)}°`,
+    hline: { y: 1.5, label: '1.5 °C' }, vline: mark,
+    tip: (x) => { const v = at(hs.temp.years, hs.temp.c, x); return `<b>${Math.round(x)}</b>` + (v != null ? `<br>${v >= 0 ? '+' : '−'}${fmt(Math.abs(v), 2)} °C` : ''); },
+  });
+  lineChart($('#hsea'), {
+    series: [{ label: 'cm', color: '#3987e5', points: hs.gmsl.years.map((y, i) => [y, hs.gmsl.m[i] * 100] as [number, number]), area: false, endLabel: false }],
+    x: hy, y: [-25, 10], xTicks: xT, yTicks: [-20, -10, 0, 10], height: 150, xFmt: String, yFmt: (v) => `${v > 0 ? '+' : ''}${v} cm`,
+    hline: { y: 0, label: '' }, vline: mark,
+    tip: (x) => { const v = at(hs.gmsl.years, hs.gmsl.m, x); return `<b>${Math.round(x)}</b>` + (v != null ? `<br>${v >= 0 ? '+' : '−'}${fmt(Math.abs(v) * 100, 1)} cm` : `<br>${t('era_nosea', { y: SEA_RECORD_START() })}`); },
+  });
   const yrs: number[] = []; for (let y = 2020; y <= 2150; y += 5) yrs.push(y);
   const show: ScenarioId[] = ['ssp119', 'ssp245', 'ssp585'];
   const colors: Record<string, string> = { ssp119: '#3987e5', ssp245: '#c98500', ssp585: '#d55181' };
@@ -629,7 +716,7 @@ function openLayers() {
 }
 
 function openAbout() {
-  modal(`<h2>${t('about')}</h2>${t('about_body')}<h3>${t('data_sources')}</h3><ul class="sources">${t('sources_list')}</ul>`, () => set({ panel: null }));
+  modal(`<h2>${t('about')}</h2>${t('about_body')}<p><button class="btn" data-act="welcome">${t('welcome_again')}</button></p><h3>${t('data_sources')}</h3><ul class="sources">${t('sources_list')}</ul>`, () => set({ panel: null }));
 }
 
 export function modal(html: string, onClose?: () => void) {
@@ -646,9 +733,39 @@ export function toast(msg: string) {
   setTimeout(() => el.classList.remove('show'), 2600);
 }
 
+// ---------------- welcome ----------------
+const WELCOME_KEY = 'rt-welcome';
+function seenWelcome() { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch { return false; } }
+/** Run the whole record and projection, 1850 -> 2150, on the current scenario. */
+function watch300() {
+  stopPlay();
+  if (document.body.classList.contains('presenting')) present(false);
+  const drawerOnPhone = window.innerWidth <= 760;
+  set({ year: YEAR_MIN, longTerm: false, compare: false, surge: 'calm', ...(state.driver === 'manual' ? { driver: 'scenario' as const } : {}), ...(drawerOnPhone ? { panel: null } : {}) });
+  dockCollapsed = false; $('#dock').classList.remove('collapsed');
+  setTimeout(() => { if (!playing) togglePlay(); }, 350);
+}
+function openWelcome() {
+  const step = (ic: string, h: Key, b: Key) => `<li><span class="w-ic">${icon(ic, 20)}</span><div><b>${t(h)}</b><p>${t(b)}</p></div></li>`;
+  const m = modal(`<div class="welcome">
+      <div class="w-logo">${icon('wave', 26)}</div>
+      <h2>${t('title')}</h2>
+      <p class="w-lead">${t('welcome_lead')}</p>
+      <ol class="w-steps">${step('play', 'w1_t', 'w1_b')}${step('factory', 'w2_t', 'w2_b')}${step('leaf', 'w3_t', 'w3_b')}</ol>
+      <div class="btnrow w-btns"><button class="btn primary" data-w="watch">${icon('play', 16)} ${t('btn_watch')}</button><button class="btn" data-w="story">${icon('present', 16)} ${t('btn_story')}</button><button class="btn ghost" data-w="explore">${t('btn_explore')}</button></div>
+      <p class="muted small">${t('welcome_note')}</p>
+    </div>`, () => { try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* ignore */ } });
+  m.el.querySelectorAll<HTMLButtonElement>('[data-w]').forEach((b) => b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const w = b.dataset.w; m.close();
+    if (w === 'watch') watch300(); else if (w === 'story') present(true);
+  }));
+}
+
 // ---------------- story / present mode ----------------
 interface Step { t: Key; b: Key; site?: string; cam?: { center: [number, number]; zoom: number; pitch: number; bearing: number }; patch: Partial<State>; panel?: Panel }
 const STEPS: Step[] = [
+  { t: 's0_t', b: 's0_b', cam: { center: [34.86, 32.35], zoom: 8.3, pitch: 0, bearing: 0 }, patch: { driver: 'scenario', scenario: 'ssp245', year: 1880, compare: false, surge: 'calm', longTerm: false, view: '2d', q: 2 } },
   { t: 's1_t', b: 's1_b', cam: { center: [34.86, 32.35], zoom: 8.3, pitch: 0, bearing: 0 }, patch: { driver: 'scenario', scenario: 'ssp245', year: 2026, compare: false, surge: 'calm', longTerm: false, view: '2d' } },
   { t: 's2_t', b: 's2_b', site: 'hadera', patch: { year: 2026, view: '3d' } },
   { t: 's3_t', b: 's3_b', site: 'tel_aviv', patch: { year: 2050, scenario: 'ssp245', surge: 'tide' } },
@@ -662,7 +779,7 @@ let stepI = -1;
 function present(on: boolean) {
   document.body.classList.toggle('presenting', on);
   if (!on) { $('#story').hidden = true; stepI = -1; return; }
-  set({ panel: null }); stopFlight();
+  set({ panel: null }); stopFlight(); stopPlay();
   goStep(0);
 }
 function goStep(i: number) {
@@ -710,8 +827,10 @@ function bindGlobal() {
       return;
     }
     if (d.scen) { set({ scenario: d.scen as ScenarioId, driver: 'scenario' }); return; }
+    if (d.year) { stopPlay(); set({ year: Number(d.year) }); return; }
+    if (d.warm) { set({ warm: Number(d.warm), driver: 'warming' }); return; }
     if (d.q) { set({ q: Number(d.q) }); return; }
-    if (d.driver) { set({ driver: d.driver as State['driver'], ...(d.driver === 'manual' ? { manual: Math.round(baseLevel() * 20) / 20, longTerm: false } : {}) }); return; }
+    if (d.driver) { set({ driver: d.driver as State['driver'], ...(d.driver === 'manual' ? { manual: Math.max(0, Math.round(baseLevel() * 20) / 20), longTerm: false } : {}) }); return; }
     if (d.surge) { set({ surge: d.surge as State['surge'] }); return; }
     if (d.long) { set({ longTerm: d.long === '1' }); return; }
     if (d.budget) { set({ budget: Number(d.budget) }); return; }
@@ -762,6 +881,8 @@ function bindGlobal() {
         set({ site: sites[n].id }); break;
       }
       case 'play': togglePlay(); break;
+      case 'watch': watch300(); break;
+      case 'welcome': openWelcome(); break;
       case 'compare': set({ compare: !state.compare }); break;
       case 'collapse': dockCollapsed = !dockCollapsed; $('#dock').classList.toggle('collapsed', dockCollapsed); break;
       case 'share': navigator.clipboard?.writeText(location.href).then(() => toast(t('copied'))).catch(() => toast(location.href)); break;
@@ -777,7 +898,8 @@ function bindGlobal() {
   });
   document.addEventListener('input', (e) => {
     const el = e.target as HTMLInputElement;
-    if (el.id === 'year') set({ year: Number(el.value) });
+    if (el.id === 'year') { stopPlay(); set({ year: Number(el.value) }); }
+    else if (el.id === 'warm') set({ warm: Number(el.value) });
     else if (el.id === 'budget' || el.id === 'budget2') set({ budget: Number(el.value), driver: 'budget' });
     else if (el.id === 'manual') set({ manual: Number(el.value) });
     else if (el.id === 'bld') set({ buildings: el.checked });
@@ -813,7 +935,7 @@ function bindGlobal() {
 // ---------------- the University of Haifa plane ----------------
 function nudgeTime(dir: number) {
   if (state.driver === 'manual') set({ manual: Math.max(0, Math.min(20, Math.round((state.manual + dir * 0.5) * 10) / 10)) });
-  else if (!state.longTerm) set({ year: Math.max(2020, Math.min(2150, state.year + dir * 5)) });
+  else if (!state.longTerm) set({ year: Math.max(YEAR_MIN, Math.min(YEAR_MAX, state.year + dir * 5)) });
 }
 let tourKind: 'free' | 'tour' | 'train' = 'free';
 let autoTimer = 0;
@@ -889,7 +1011,7 @@ async function beginPlane(kind: 'free' | 'tour' | 'train' = 'free') {
     <div class="fl-time">${state.driver === 'manual'
       ? `<span>${t('manual_label')}</span><input type="range" id="fl-time" min="0" max="20" step="0.1" value="${state.manual}">`
       : state.longTerm ? `<span>${t('in_2000y')}</span>`
-      : `<span>${t('year')}</span><input type="range" id="fl-time" min="2020" max="2150" step="1" value="${state.year}">`}<output id="fl-timev"></output></div>
+      : `<span>${t('year')}</span><input type="range" id="fl-time" min="${YEAR_MIN}" max="${YEAR_MAX}" step="1" value="${state.year}">`}<output id="fl-timev"></output></div>
     <div class="fl-below" id="fl-below"></div>
     ${kind === 'free' ? `<div class="fl-help">${t('fl_help')}</div>` : ''}`;
   hud.querySelector<HTMLInputElement>('#fl-time')?.addEventListener('input', (e) => {
