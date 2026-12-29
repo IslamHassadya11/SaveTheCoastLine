@@ -13,7 +13,12 @@ export function initStats(ex: Exposure) {
   for (const [id, s] of Object.entries(ex.sites)) {
     prefix[id] = {} as any;
     for (const k of KINDS) {
-      const arr = s[k], p = new Float64Array(arr.length);
+      const arr = s[k].slice(), p = new Float64Array(arr.length);
+      // The first bin (0-0.1 m) holds what already stands in or over the water today, or lies outside the
+      // elevation data: piers and marina buildings, bridges over river mouths, and everything south of the
+      // grid's edge near Zikim. None of it is "reached by the rise", so buildings, roads and rail start
+      // counting above it. (Land keeps its first bin: that is real beach.)
+      if (!k.startsWith('land')) arr[0] = 0;
       let acc = 0;
       for (let i = 0; i < arr.length; i++) { acc += arr[i]; p[i] = acc; total[k][i] += arr[i]; }
       prefix[id][k] = p;
